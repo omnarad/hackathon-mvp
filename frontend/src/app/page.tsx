@@ -83,7 +83,7 @@ export default function HomePage() {
 
     const t0 = performance.now();
     try {
-      const res = await fetch("http://localhost:8000/api/predict", {
+      const res = await fetch("https://hackathon-mvp.onrender.com/api/predict", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ data: payload }),
