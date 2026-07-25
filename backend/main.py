@@ -1,39 +1,14 @@
-import pickle
-from contextlib import asynccontextmanager
-from typing import Any, Dict
-
+import os
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.imputer import SimpleImputer
 
-# ---------------------------------------------------------------------------
-# Model state shared across requests
-# ---------------------------------------------------------------------------
+app = FastAPI()
 
-model_state: Dict[str, Any] = {}
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Load the ML model on startup and release resources on shutdown."""
-    try:
-        with open("model.pkl", "rb") as f:
-            model_state["model"] = pickle.load(f)
-        print("✅ model.pkl loaded successfully.")
-    except FileNotFoundError:
-        print("⚠️  model.pkl not found. /api/predict will return 503 until the model is available.")
-        model_state["model"] = None
-    yield
-    model_state.clear()
-
-
-# ---------------------------------------------------------------------------
-# App initialisation
-# ---------------------------------------------------------------------------
-
-app = FastAPI(title="Hackathon MVP API", version="0.1.0", lifespan=lifespan)
-
+# Enable CORS for frontend flexibility
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -42,71 +17,57 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Global variables for model state
+model = None
+imputer = None
+feature_names = []
 
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
+# Define input schema (adjust variable fields to match your dataset columns exactly)
+class PredictionRequest(BaseModel):
+    age: float
+    income: float
 
-class PredictRequest(BaseModel):
-    """Accepts an arbitrary JSON object whose keys become DataFrame columns."""
-    data: Dict[str, Any]
+@app.on_event("startup")
+def load_and_train_model():
+    global model, imputer, feature_names
+    try:
+        # Resolve dataset file location across structures safely
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        dataset_path = os.path.join(base_dir, "model-training", "dataset.csv")
+        
+        if not os.path.exists(dataset_path):
+            raise FileNotFoundError(f"Missing dataset layout at {dataset_path}")
 
+        # Read and prepare variables
+        df = pd.read_csv(dataset_path)
+        X = df.drop(columns=["score"])  # Adjust 'score' to match your target variable name
+        y = df["score"]
 
-class PredictResponse(BaseModel):
-    prediction: Any
+        feature_names = list(X.columns)
 
+        # Handle missing items and fit model inside memory
+        imputer = SimpleImputer(strategy="mean")
+        X_imputed = imputer.fit_transform(X)
 
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
+        model = RandomForestClassifier(n_estimators=10, random_state=42)
+        model.fit(X_imputed, y)
+        print("=== ML MODEL TRAINED LIVE ON STARTUP SUCCESSFUL ===")
+        
+    except Exception as e:
+        print(f"=== RE-TRAINING FAILED: {str(e)} ===")
 
-@app.get("/health")
-def health():
-    return {"status": "ok", "model_loaded": model_state.get("model") is not None}
-
-
-@app.post("/api/predict", response_model=PredictResponse)
-def predict(request: PredictRequest):
-    """
-    Accepts a JSON body of the form::
-
-        { "data": { "feature1": value, "feature2": value, ... } }
-
-    Converts it to a single-row pandas DataFrame, feeds it to the loaded
-    model, and returns the prediction.
-    """
-    model = model_state.get("model")
+@app.post("/api/predict")
+def predict(data: PredictionRequest):
+    global model, imputer, feature_names
     if model is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Model is not loaded. Ensure model.pkl exists in the working directory.",
-        )
-
+        raise HTTPException(status_code=503, detail="AI Brain state uninitialized.")
+    
     try:
-        # Wrap scalar values in lists so pandas creates a single-row DataFrame
-        row = {k: [v] for k, v in request.data.items()}
-        df = pd.DataFrame(row)
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"Failed to parse input data: {exc}") from exc
-
-    try:
-        result = model.predict(df)
-        # Convert numpy types to native Python for JSON serialisation
-        prediction = result.tolist() if hasattr(result, "tolist") else result
-        # Unwrap single-element lists for a cleaner response
-        if isinstance(prediction, list) and len(prediction) == 1:
-            prediction = prediction[0]
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Prediction failed: {exc}") from exc
-
-    return PredictResponse(prediction=prediction)
-
-
-# ---------------------------------------------------------------------------
-# Entry point (for local development)
-# ---------------------------------------------------------------------------
-
-if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+        # Parse coming request fields
+        input_data = pd.DataFrame([[data.age, data.income]], columns=feature_names)
+        input_imputed = imputer.transform(input_data)
+        
+        prediction = model.predict(input_imputed)[0]
+        return {"status": "success", "prediction": int(prediction)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
