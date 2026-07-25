@@ -44,8 +44,8 @@ let nextId = 3;
 
 export default function HomePage() {
   const [fields, setFields] = useState<Field[]>([
-    { id: 1, key: "feature_1", value: "" },
-    { id: 2, key: "feature_2", value: "" },
+    { id: 1, key: "age", value: "" },
+    { id: 2, key: "income", value: "" },
   ]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PredictionResult | null>(null);
@@ -86,7 +86,7 @@ export default function HomePage() {
       const res = await fetch("https://hackathon-mvp.onrender.com/api/predict", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data: payload }),
+        body: JSON.stringify(payload),
       });
 
       const elapsed = Math.round(performance.now() - t0);
@@ -244,13 +244,11 @@ export default function HomePage() {
               </p>
               <pre className="text-xs text-emerald-400 font-mono leading-relaxed whitespace-pre-wrap break-all">
                 {JSON.stringify(
-                  {
-                    data: Object.fromEntries(
-                      fields
-                        .filter((f) => f.key.trim())
-                        .map((f) => [f.key.trim(), parseValue(f.value)])
-                    ),
-                  },
+                  Object.fromEntries(
+                    fields
+                      .filter((f) => f.key.trim())
+                      .map((f) => [f.key.trim(), parseValue(f.value)])
+                  ),
                   null,
                   2
                 )}
@@ -340,7 +338,7 @@ export default function HomePage() {
                     Sending to FastAPI…
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
-                    POST http://localhost:8000/api/predict
+                    POST https://hackathon-mvp.onrender.com/api/predict
                   </p>
                 </div>
               </div>
