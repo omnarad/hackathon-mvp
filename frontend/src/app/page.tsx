@@ -16,7 +16,7 @@ export default function Home() {
 
     try {
       // REPLACE THIS URL WITH YOUR LIVE RENDER URL ONCE VERIFIED
-      const response = await fetch("http://localhost:8000/api/predict", {
+      const response = await fetch("https://hackathon-mvp.onrender.com", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
