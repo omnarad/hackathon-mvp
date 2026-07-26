@@ -12,6 +12,8 @@ import {
   Sliders,
 } from "lucide-react";
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://hackathon-mvp.onrender.com";
+
 export default function PredictionsPage() {
   const [loading, setLoading] = useState(false);
   const [prediction, setPrediction] = useState<unknown>(null);
@@ -19,9 +21,8 @@ export default function PredictionsPage() {
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
 
   const [formData, setFormData] = useState({
-    feature1: "42.5",
-    feature2: "128.0",
-    category: "Option A",
+    age: "30",
+    income: "50000",
   });
 
   const handlePredict = async (e: React.FormEvent) => {
@@ -33,15 +34,12 @@ export default function PredictionsPage() {
 
     const t0 = performance.now();
     try {
-      const res = await fetch("http://localhost:8000/api/predict", {
+      const res = await fetch(`${API_URL}/api/predict`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          data: {
-            feature1: Number(formData.feature1),
-            feature2: Number(formData.feature2),
-            category: formData.category,
-          },
+          age: Number(formData.age),
+          income: Number(formData.income),
         }),
       });
 
@@ -63,7 +61,7 @@ export default function PredictionsPage() {
       setError(
         err instanceof Error
           ? err.message
-          : "Network error — is the FastAPI server running on port 8000?"
+          : "Network error — is the FastAPI server running?"
       );
     } finally {
       setLoading(false);
@@ -101,50 +99,35 @@ export default function PredictionsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  Feature Parameter 1
+                  Age
                 </label>
                 <input
-                  type="text"
-                  value={formData.feature1}
+                  type="number"
+                  required
+                  value={formData.age}
                   onChange={(e) =>
-                    setFormData({ ...formData, feature1: e.target.value })
+                    setFormData({ ...formData, age: e.target.value })
                   }
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-slate-100 text-sm outline-none transition-colors"
-                  placeholder="Enter numeric value..."
+                  placeholder="Enter age..."
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  Feature Parameter 2
+                  Income (Annual)
                 </label>
                 <input
-                  type="text"
-                  value={formData.feature2}
+                  type="number"
+                  required
+                  value={formData.income}
                   onChange={(e) =>
-                    setFormData({ ...formData, feature2: e.target.value })
+                    setFormData({ ...formData, income: e.target.value })
                   }
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-slate-100 text-sm outline-none transition-colors"
-                  placeholder="Enter numeric value..."
+                  placeholder="Enter annual income..."
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                Category / Segment Selection
-              </label>
-              <select
-                value={formData.category}
-                onChange={(e) =>
-                  setFormData({ ...formData, category: e.target.value })
-                }
-                className="w-full px-4 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-slate-100 text-sm outline-none transition-colors"
-              >
-                <option value="Option A">Option A — Primary Model Path</option>
-                <option value="Option B">Option B — Alternate Model Path</option>
-                <option value="Option C">Option C — Ensemble Model Path</option>
-              </select>
             </div>
 
             <button
@@ -264,7 +247,7 @@ export default function PredictionsPage() {
             <span>
               Endpoint:{" "}
               <code className="text-indigo-300">
-                http://localhost:8000/api/predict
+                {API_URL}/api/predict
               </code>
             </span>
           </div>

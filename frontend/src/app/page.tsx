@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://hackathon-mvp.onrender.com";
+
 export default function Home() {
   const [formData, setFormData] = useState({ age: "", income: "" });
   const [prediction, setPrediction] = useState<number | null>(null);
@@ -15,8 +17,7 @@ export default function Home() {
     setPrediction(null);
 
     try {
-      // REPLACE THIS URL WITH YOUR LIVE RENDER URL ONCE VERIFIED
-      const response = await fetch("https://hackathon-mvp.onrender.com", {
+      const response = await fetch(`${API_URL}/api/predict`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
