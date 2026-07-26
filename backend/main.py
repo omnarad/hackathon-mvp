@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
+import joblib
 
 app = FastAPI()
 
@@ -30,6 +31,23 @@ class PredictionRequest(BaseModel):
 @app.on_event("startup")
 def load_and_train_model():
     global model, imputer, feature_names
+
+    # 1. First try to load the pre-trained model bundle
+    try:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        model_path = os.path.join(base_dir, "model.pkl")
+
+        if os.path.exists(model_path):
+            bundle = joblib.load(model_path)
+            model = bundle["pipeline"]
+            feature_names = bundle["feature_columns"]
+            imputer = None
+            print("=== PRE-TRAINED ML MODEL PIPELINE LOADED SUCCESSFUL ===")
+            return
+    except Exception as e:
+        print(f"=== FAILED TO LOAD PRE-TRAINED PIPELINE, FALLING BACK: {str(e)} ===")
+
+    # 2. Fallback to live training from dataset.csv
     try:
         # Resolve dataset file location across structures safely
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -56,6 +74,20 @@ def load_and_train_model():
     except Exception as e:
         print(f"=== RE-TRAINING FAILED: {str(e)} ===")
 
+@app.get("/")
+def read_root():
+    return {
+        "status": "online",
+        "message": "FastAPI ML Backend is running",
+        "endpoints": {
+            "predict": "/api/predict"
+        }
+    }
+
+@app.post("/")
+def predict_root(data: PredictionRequest):
+    return predict(data)
+
 @app.post("/api/predict")
 def predict(data: PredictionRequest):
     global model, imputer, feature_names
@@ -64,10 +96,21 @@ def predict(data: PredictionRequest):
     
     try:
         # Parse coming request fields
-        input_data = pd.DataFrame([[data.age, data.income]], columns=feature_names)
-        input_imputed = imputer.transform(input_data)
+        input_dict = {"age": data.age, "income": data.income}
+        input_data = pd.DataFrame([input_dict])
+
+        # Ensure we have the correct feature alignment
+        if feature_names:
+            input_data = input_data[feature_names]
         
-        prediction = model.predict(input_imputed)[0]
+        # If imputer is not None, we are using the live fallback model
+        if imputer is not None:
+            input_imputed = imputer.transform(input_data)
+            prediction = model.predict(input_imputed)[0]
+        else:
+            # Using the pre-trained Pipeline directly
+            prediction = model.predict(input_data)[0]
+
         return {"status": "success", "prediction": int(prediction)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
